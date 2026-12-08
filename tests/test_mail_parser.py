@@ -14,7 +14,14 @@ class TestMailParser(unittest.TestCase):
 
         res = extract_question(datos)
 
-        self.assertEqual(res.strip(), "¿Cuándo es la fecha del examen?")
+        self.assertEqual(res, "¿Cuándo es la fecha del examen?")
+
+    def test_html(self):
+        datos = (FIXTURES / "html.eml").read_bytes()
+
+        res = extract_question(datos)
+
+        self.assertEqual(res, "Hola,\n¿Programación Inicial tiene costo?\nGracias.")
 
 
 if __name__ == "__main__":
