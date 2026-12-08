@@ -1,0 +1,102 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "a21a45a9-47e7-4edb-8610-7378c2ce2354",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "8d252875-21be-4e32-af7a-0f33f8f609f2",
+      "name": "Webhook",
+      "webhookId": "a21a45a9-47e7-4edb-8610-7378c2ce2354"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst body = input.body ?? input;\n\nconst id = typeof body.id === 'string' ? body.id.trim() : '';\nconst question = typeof body.question === 'string' ? body.question.trim() : '';\n\nif (!id || !question) {\n  return [{\n    json: {\n      id: id || null,\n      status: 'needs_review',\n      answer: '',\n      reason: 'Falta id o question en la consulta'\n    }\n  }];\n}\n\n// Acá luego podés sumar reglas o búsqueda en base de conocimiento\nreturn [{\n  json: {\n    id,\n    question,\n    status: 'needs_review',\n    answer: '',\n    reason: 'Consulta recibida; pendiente de regla de resolución'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "7fa58f2f-b909-4e34-8e50-bf002640c2d7",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        448,
+        0
+      ],
+      "id": "07ee54fc-3168-4923-896a-6adb67430ef5",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {
+    "Webhook": [
+      {
+        "json": {
+          "name": "First item",
+          "code": 1
+        }
+      },
+      {
+        "json": {
+          "name": "Second item",
+          "code": 2
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "b7943c99-d66f-4b78-b33b-6e492b053b29",
+  "meta": {
+    "instanceId": "b4045b93f0c6cf37c6e567032970cf21158fa3aa07b52feede02d591643d76e6"
+  },
+  "nodeGroups": [],
+  "id": "nzVIh8ISdMmHT8dC",
+  "tags": []
+}
