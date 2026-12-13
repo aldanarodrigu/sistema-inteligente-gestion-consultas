@@ -69,6 +69,10 @@ def validate_response(response, query_id):
         if len(sources) == 0:
             raise ValueError("Debe existir al menos una fuente")
 
+        # Regla propia (D7): una consulta fuera de alcance se deriva, no se resuelve.
+        if response["category"] == "fuera_de_alcance":
+            raise ValueError("Una consulta fuera_de_alcance no puede estar resolved")
+
     elif response["status"] == "needs_review":
 
         if response["answer"] is not None:

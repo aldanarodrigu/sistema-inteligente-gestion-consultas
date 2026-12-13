@@ -5,7 +5,8 @@ from typing import TypedDict
 
 class ConsultaInbox(TypedDict):
     id: str
-    question: str
+    # None si el archivo no se pudo leer; "" si está vacío. El procesador registra ambos casos como error.
+    question: str | None
 
 
 def leer_consultas_inbox(inbox_dir: str | Path) -> list[ConsultaInbox]:
@@ -26,9 +27,10 @@ def leer_consultas_inbox(inbox_dir: str | Path) -> list[ConsultaInbox]:
     )
 
     for archivo in archivos_txt:
-        contenido = archivo.read_text(encoding="utf-8").strip()
-        if not contenido:
-            continue
+        try:
+            contenido: str | None = archivo.read_text(encoding="utf-8").strip()
+        except (UnicodeDecodeError, OSError):
+            contenido = None
 
         consultas.append(
             {
