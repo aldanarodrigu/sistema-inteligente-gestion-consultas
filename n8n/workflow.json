@@ -1,10 +1,10 @@
 {
-  "name": "Gestión de consultas - Centro Horizonte",
+  "name": "My workflow",
   "nodes": [
     {
       "parameters": {
         "httpMethod": "POST",
-        "path": "consultas",
+        "path": "a21a45a9-47e7-4edb-8610-7378c2ce2354",
         "responseMode": "responseNode",
         "options": {}
       },
@@ -19,8 +19,25 @@
       "webhookId": "a21a45a9-47e7-4edb-8610-7378c2ce2354"
     },
     {
+      "notes": "Extracción del texto del archivo.",
       "parameters": {
-        "jsCode": "const input = $input.first().json;\nconst body = input.body ?? input;\n\nconst id = typeof body.id === 'string' ? body.id.trim() : '';\nconst question = typeof body.question === 'string' ? body.question.trim() : '';\n\n// Respuesta con los 6 campos del contrato (especificacion_tecnica.md).\n// Para needs_review: answer = null y reason no vacío.\nif (!id || !question) {\n  return [{\n    json: {\n      id,\n      category: 'fuera_de_alcance',\n      status: 'needs_review',\n      answer: null,\n      reason: 'La consulta llegó sin id o sin question.',\n      sources: []\n    }\n  }];\n}\n\n// Provisorio: hasta sumar la lectura de la base de conocimiento y Gemini,\n// toda consulta se deriva a revisión humana.\nreturn [{\n  json: {\n    id,\n    category: 'fuera_de_alcance',\n    status: 'needs_review',\n    answer: null,\n    reason: 'Consulta recibida; todavía no hay resolución automática configurada.',\n    sources: []\n  }\n}];"
+        "operation": "text",
+        "binaryPropertyName": "data",
+        "destinationKey": "text",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        224,
+        200
+      ],
+      "id": "34d865a1-782e-4d31-9ab1-14d562c97802",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst body = input.body ?? input;\n\nconst id = typeof body.id === 'string' ? body.id.trim() : '';\nconst question = typeof body.question === 'string' ? body.question.trim() : '';\n\nif (!id || !question) {\n  return [{\n    json: {\n      id: id || null,\n      status: 'needs_review',\n      answer: '',\n      reason: 'Falta id o question en la consulta'\n    }\n  }];\n}\n\n// Acá luego podés sumar reglas o búsqueda en base de conocimiento\nreturn [{\n  json: {\n    id,\n    question,\n    status: 'needs_review',\n    answer: '',\n    reason: 'Consulta recibida; pendiente de regla de resolución'\n  }\n}];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -29,7 +46,7 @@
         0
       ],
       "id": "7fa58f2f-b909-4e34-8e50-bf002640c2d7",
-      "name": "Armar respuesta"
+      "name": "Code in JavaScript"
     },
     {
       "parameters": {
@@ -44,26 +61,42 @@
         0
       ],
       "id": "07ee54fc-3168-4923-896a-6adb67430ef5",
-      "name": "Responder a Python"
+      "name": "Respond to Webhook"
     }
   ],
+  "pinData": {
+    "Webhook": [
+      {
+        "json": {
+          "name": "First item",
+          "code": 1
+        }
+      },
+      {
+        "json": {
+          "name": "Second item",
+          "code": 2
+        }
+      }
+    ]
+  },
   "connections": {
     "Webhook": {
       "main": [
         [
           {
-            "node": "Armar respuesta",
+            "node": "Code in JavaScript",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Armar respuesta": {
+    "Code in JavaScript": {
       "main": [
         [
           {
-            "node": "Responder a Python",
+            "node": "Respond to Webhook",
             "type": "main",
             "index": 0
           }
