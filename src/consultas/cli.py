@@ -2,6 +2,7 @@
 import argparse
 import os
 import sys
+from datetime import date
 from typing import Any
 
 from consultas.adapters.inbox import leer_consultas_inbox
@@ -39,6 +40,22 @@ def validar_config(config: dict[str, Any]) -> None:
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
         raise ConfigError("'timeout' debe ser un número mayor que 0.")
 
+    if "imap_desde" in config:
+        fecha_desde_correo(config)
+
+
+def fecha_desde_correo(config: dict[str, Any]) -> date | None:
+    """Devuelve la fecha de 'imap_desde' (AAAA-MM-DD), o None si no está configurada."""
+    valor = config.get("imap_desde")
+    if valor is None:
+        return None
+    if not isinstance(valor, str):
+        raise ConfigError("'imap_desde' debe ser una fecha con formato AAAA-MM-DD.")
+    try:
+        return date.fromisoformat(valor.strip())
+    except ValueError as exc:
+        raise ConfigError(f"'imap_desde' no es una fecha válida (AAAA-MM-DD): {valor!r}") from exc
+
 
 def descargar_correos(config: dict[str, Any]) -> None:
     """Baja los mails no leídos a inbox/ si hay IMAP configurado. Un fallo no detiene el procesamiento."""
@@ -62,6 +79,7 @@ def descargar_correos(config: dict[str, Any]) -> None:
             password,
             config["inbox_dir"],
             config.get("imap_mailbox", "INBOX"),
+            since=fecha_desde_correo(config),
         )
     except MailError as exc:
         print(f"Aviso: no se pudieron bajar los correos ({exc}); se sigue con inbox/.")

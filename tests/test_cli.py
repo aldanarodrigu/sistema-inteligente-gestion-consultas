@@ -4,6 +4,7 @@ import io
 import json
 import tempfile
 import unittest
+from datetime import date
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
@@ -172,6 +173,23 @@ class TestCli(unittest.TestCase):
         with self.assertRaises(cli.ConfigError):
             cli.validar_config(self.config)
 
+
+    def test_imap_desde_valido_se_convierte_en_fecha(self):
+        self.config["imap_desde"] = "2026-12-14"
+
+        cli.validar_config(self.config)
+
+        self.assertEqual(cli.fecha_desde_correo(self.config), date(2026, 12, 14))
+
+    def test_imap_desde_invalido_se_rechaza(self):
+        for valor in ("14/12/2026", "2026-13-01", "", 20261214):
+            with self.subTest(valor=valor):
+                self.config["imap_desde"] = valor
+                with self.assertRaises(cli.ConfigError):
+                    cli.validar_config(self.config)
+
+    def test_sin_imap_desde_no_filtra_por_fecha(self):
+        self.assertIsNone(cli.fecha_desde_correo(self.config))
 
 if __name__ == "__main__":
     unittest.main()

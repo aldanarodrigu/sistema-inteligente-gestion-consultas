@@ -3,5 +3,6 @@
   "inbox_dir": "inbox",
   "state_file": "data/state.json",
   "imap_host": "imap.gmail.com",
-  "imap_mailbox": "INBOX"
+  "imap_mailbox": "INBOX",
+  "imap_desde": "2026-12-14"
 }

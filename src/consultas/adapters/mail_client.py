@@ -1,9 +1,19 @@
 # Se conecta por IMAP, baja los mails no leídos, los guarda como inbox/mail_<uid>.txt y los marca como leídos.
 
 import imaplib
+from datetime import date
 from pathlib import Path
 
 from consultas.adapters.mail_parser import extract_question
+
+# IMAP exige los meses abreviados en inglés. No se usa strftime("%b")
+# porque depende del idioma del sistema (en español daría "dic").
+_MESES_IMAP = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def imap_date(day: date) -> str:
+    """Convierte una fecha al formato de búsqueda IMAP, por ejemplo 14-Dec-2026."""
+    return f"{day.day:02d}-{_MESES_IMAP[day.month - 1]}-{day.year}"
 
 
 class MailError(Exception):
@@ -32,9 +42,17 @@ def connect(host, user, password, mailbox="INBOX"):
     return connection
 
 
-def list_unread_uids(connection):
-    """Devuelve la lista de UIDs (texto) de los mails no leídos."""
-    status, data = connection.uid("search", None, "UNSEEN")
+def list_unread_uids(connection, since: date | None = None):
+    """Devuelve la lista de UIDs (texto) de los mails no leídos.
+
+    Si se indica since, solo los recibidos ese día o después. IMAP compara
+    solo la fecha (sin hora), según la zona horaria del servidor.
+    """
+    criteria = ["UNSEEN"]
+    if since is not None:
+        criteria += ["SINCE", imap_date(since)]
+
+    status, data = connection.uid("search", None, *criteria)
     if status != "OK":
         raise MailError("No se pudo buscar los mails no leídos")
 
@@ -82,8 +100,10 @@ def mark_as_read(connection, uid):
         raise MailError(f"No se pudo marcar como leído el mail {uid}")
 
 
-def download_unread(host, user, password, inbox_dir, mailbox="INBOX"):
-    """Baja todos los mails no leídos a inbox_dir. Devuelve la lista de archivos guardados.
+def download_unread(host, user, password, inbox_dir, mailbox="INBOX", since: date | None = None):
+    """Baja los mails no leídos a inbox_dir. Devuelve la lista de archivos guardados.
+
+    Con since, ignora los recibidos antes de esa fecha (quedan sin tocar en el servidor).
 
     El orden es: bajar sin marcar -> guardar -> marcar como leído.
     Si algo falla a mitad de camino, el mail queda no leído y se baja en la próxima ejecución.
@@ -92,7 +112,7 @@ def download_unread(host, user, password, inbox_dir, mailbox="INBOX"):
     saved = []
 
     try:
-        for uid in list_unread_uids(connection):
+        for uid in list_unread_uids(connection, since):
             raw = fetch_raw(connection, uid)
             # Si la pregunta queda vacía igual se guarda: el pipeline la registra
             # como error con su id, en vez de perderla sin aviso.
