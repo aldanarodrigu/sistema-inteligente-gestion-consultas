@@ -191,5 +191,37 @@ class TestCli(unittest.TestCase):
     def test_sin_imap_desde_no_filtra_por_fecha(self):
         self.assertIsNone(cli.fecha_desde_correo(self.config))
 
+    def test_sin_correo_desactiva_las_respuestas(self):
+        config_path = Path(self.tmp.name) / "config.json"
+        config_path.write_text(json.dumps(dict(self.config, responder_correos=True)), encoding="utf-8")
+
+        with patch.object(cli, "ejecutar", return_value=cli.EXIT_OK) as mock:
+            cli.main(["--config", str(config_path), "--sin-correo"])
+
+        self.assertFalse(mock.call_args.args[0]["responder_correos"])
+
+    def test_responde_despues_de_guardar_el_estado(self):
+        self.escribir("consulta_001.txt", "¿Pregunta?")
+        llamadas = []
+        espia = lambda config, states: llamadas.append(self.estado())
+
+        with patch.object(cli, "responder_correos", side_effect=espia):
+            self.ejecutar(respuesta_resuelta)
+
+        self.assertEqual(llamadas[0]["consulta_001"]["status"], "resolved")
+
+    def test_responder_correos_invalido_se_rechaza(self):
+        self.config["responder_correos"] = "si"
+
+        with self.assertRaises(cli.ConfigError):
+            cli.validar_config(self.config)
+
+    def test_responder_solo_a_debe_ser_lista_de_direcciones(self):
+        for valor in ("a@ejemplo.com", ["sin-arroba"], [1]):
+            with self.subTest(valor=valor):
+                self.config["responder_solo_a"] = valor
+                with self.assertRaises(cli.ConfigError):
+                    cli.validar_config(self.config)
+
 if __name__ == "__main__":
     unittest.main()

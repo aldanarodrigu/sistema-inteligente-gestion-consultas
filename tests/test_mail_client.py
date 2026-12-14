@@ -1,6 +1,8 @@
 # Pruebas del cliente IMAP con un servidor simulado (sin red).
 
+import json
 import tempfile
+from pathlib import Path
 import unittest
 from datetime import date
 from unittest.mock import patch
@@ -67,6 +69,44 @@ class DownloadUnreadTest(unittest.TestCase):
         self.assertEqual(guardados, [])
         self.assertEqual(conexion.busquedas, [(None, "UNSEEN", "SINCE", "14-Dec-2026")])
 
+
+class ConexionConMails(ConexionFalsa):
+    """Servidor simulado con mails para bajar."""
+
+    def __init__(self, mails):
+        super().__init__(" ".join(mails).encode())
+        self.mails = mails
+        self.leidos = []
+
+    def uid(self, comando, *args):
+        if comando == "fetch":
+            return "OK", [(b"1", self.mails[args[0]])]
+        if comando == "store":
+            self.leidos.append(args[0])
+            return "OK", []
+        return super().uid(comando, *args)
+
+
+class DescargaConMetadatosTest(unittest.TestCase):
+    def test_guarda_metadatos_e_ignora_automaticos(self):
+        normal = (b"From: Ana <ana@ejemplo.com>\nSubject: Duda\nMessage-ID: <m1@ej.com>\n"
+                  b"Content-Type: text/plain; charset=utf-8\n\n\xc2\xbfTiene costo?")
+        auto = (b"From: centro@gmail.com\nAuto-Submitted: auto-replied\nSubject: Re: Duda\n"
+                b"Content-Type: text/plain; charset=utf-8\n\nRespuesta")
+        conexion = ConexionConMails({"5": normal, "6": auto})
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(mail_client, "connect", return_value=conexion), \
+                patch.object(mail_client, "_close"):
+            guardados = mail_client.download_unread("imap", "u", "p", tmp)
+            archivos = sorted(p.name for p in Path(tmp).iterdir())
+            meta = json.loads((Path(tmp) / "mail_5.json").read_text(encoding="utf-8"))
+
+        self.assertEqual([p.name for p in guardados], ["mail_5.txt"])
+        self.assertEqual(archivos, ["mail_5.json", "mail_5.txt"])
+        self.assertEqual(meta["from"], "ana@ejemplo.com")
+        self.assertEqual(meta["message_id"], "<m1@ej.com>")
+        self.assertEqual(conexion.leidos, ["5", "6"])  # el automático se marca leído pero no se guarda
 
 if __name__ == "__main__":
     unittest.main()

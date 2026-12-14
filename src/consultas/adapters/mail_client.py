@@ -1,10 +1,12 @@
 # Se conecta por IMAP, baja los mails no leídos, los guarda como inbox/mail_<uid>.txt y los marca como leídos.
+# Junto a cada .txt guarda mail_<uid>.json con el remitente y el hilo, para poder responder.
 
 import imaplib
+import json
 from datetime import date
 from pathlib import Path
 
-from consultas.adapters.mail_parser import extract_question
+from consultas.adapters.mail_parser import extract_metadata, extract_question
 
 # IMAP exige los meses abreviados en inglés. No se usa strftime("%b")
 # porque depende del idioma del sistema (en español daría "dic").
@@ -76,14 +78,30 @@ def fetch_raw(connection, uid):
     raise MailError(f"El mail {uid} llegó vacío")
 
 
-def save_mail(inbox_dir, uid, question):
-    """Guarda la pregunta en inbox/mail_<uid>.txt. Si ya existe, no lo pisa. Devuelve la ruta."""
+def metadata_path(inbox_dir, consulta_id):
+    """Ruta del archivo con los datos para responder (inbox/mail_<uid>.json)."""
+    return Path(inbox_dir) / f"{consulta_id}.json"
+
+
+def save_mail(inbox_dir, uid, question, metadata=None):
+    """Guarda la pregunta en inbox/mail_<uid>.txt y, si se pasan, los metadatos en mail_<uid>.json.
+
+    Si el .txt ya existe, no pisa nada. Devuelve la ruta del .txt.
+    """
     folder = Path(inbox_dir)
     folder.mkdir(parents=True, exist_ok=True)
 
     path = folder / f"mail_{uid}.txt"
     if path.exists():
         return path
+
+    # Los metadatos van primero: si existe el .txt, existen sus datos para responder.
+    # inbox.py solo lee .txt, así que el .json no se toma como consulta.
+    if metadata is not None:
+        meta_path = metadata_path(folder, f"mail_{uid}")
+        temporary_meta = meta_path.with_suffix(".jsontmp")
+        temporary_meta.write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+        temporary_meta.replace(meta_path)
 
     # Se escribe en un temporal y se renombra, para no dejar un .txt a medias.
     temporary_path = path.with_suffix(".tmp")
@@ -114,10 +132,16 @@ def download_unread(host, user, password, inbox_dir, mailbox="INBOX", since: dat
     try:
         for uid in list_unread_uids(connection, since):
             raw = fetch_raw(connection, uid)
+            metadata = extract_metadata(raw)
+            if metadata["automatic"]:
+                # Respuestas automáticas, listas, rebotes y nuestras propias respuestas:
+                # no son consultas. Se marcan como leídas para no volver a revisarlas.
+                mark_as_read(connection, uid)
+                continue
             # Si la pregunta queda vacía igual se guarda: el pipeline la registra
             # como error con su id, en vez de perderla sin aviso.
             question = extract_question(raw)
-            saved.append(save_mail(inbox_dir, uid, question))
+            saved.append(save_mail(inbox_dir, uid, question, metadata))
             mark_as_read(connection, uid)
     except (imaplib.IMAP4.error, OSError) as exc:
         raise MailError(f"Fallo durante la descarga de mails: {exc}") from exc
