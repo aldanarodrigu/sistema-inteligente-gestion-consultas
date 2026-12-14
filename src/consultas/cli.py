@@ -1,4 +1,4 @@
-# Orquesta el pipeline en orden: leer mails -> cargar estado -> elegir pendientes -> enviar a n8n -> validar -> guardar estado.
+# Orquesta el pipeline en orden: leer mails -> cargar estado -> elegir pendientes -> enviar a n8n -> validar -> guardar estado -> responder mails.
 import argparse
 import os
 import sys
@@ -19,6 +19,8 @@ EXIT_CON_ERRORES = 1  # alguna consulta quedó en error (se reintenta en la pró
 EXIT_FATAL = 2  # configuración inválida o state.json corrupto: no se procesó nada
 
 DEFAULT_TIMEOUT = 90  # mayor que el límite de 60 s de n8n
+DEFAULT_SMTP_HOST = "smtp.gmail.com"
+DEFAULT_SMTP_PORT = 465  # SMTP con SSL
 
 
 class ConfigError(Exception):
@@ -42,6 +44,18 @@ def validar_config(config: dict[str, Any]) -> None:
 
     if "imap_desde" in config:
         fecha_desde_correo(config)
+
+    if not isinstance(config.get("responder_correos", False), bool):
+        raise ConfigError("'responder_correos' debe ser true o false.")
+    permitidos = config.get("responder_solo_a")
+    if permitidos is not None and (
+        not isinstance(permitidos, list)
+        or not all(isinstance(d, str) and "@" in d for d in permitidos)
+    ):
+        raise ConfigError("'responder_solo_a' debe ser una lista de direcciones de correo.")
+    puerto = config.get("smtp_port", DEFAULT_SMTP_PORT)
+    if isinstance(puerto, bool) or not isinstance(puerto, int) or not 0 < puerto < 65536:
+        raise ConfigError("'smtp_port' debe ser un número de puerto válido.")
 
 
 def fecha_desde_correo(config: dict[str, Any]) -> date | None:
@@ -86,6 +100,39 @@ def descargar_correos(config: dict[str, Any]) -> None:
         return
 
     print(f"Correos nuevos guardados en inbox/: {len(guardados)}")
+
+
+def responder_correos(config: dict[str, Any], states: dict) -> None:
+    """Responde por mail las consultas de correo finalizadas. Un fallo no afecta el estado de las consultas."""
+    if not config.get("responder_correos"):
+        return
+    usuario = os.environ.get("IMAP_USER")
+    password = os.environ.get("IMAP_PASSWORD")
+    if not usuario or not password:
+        print("Aviso: 'responder_correos' está activo pero faltan IMAP_USER o IMAP_PASSWORD en .env; no se responden correos.")
+        return
+
+    from consultas.adapters.mail_sender import SendError, replies_file_for, send_pending
+
+    try:
+        enviadas, avisos = send_pending(
+            config.get("smtp_host", DEFAULT_SMTP_HOST),
+            config.get("smtp_port", DEFAULT_SMTP_PORT),
+            usuario,
+            password,
+            states,
+            config["inbox_dir"],
+            replies_file_for(config["state_file"]),
+            allowed=config.get("responder_solo_a"),
+        )
+    except (SendError, ValueError) as exc:
+        print(f"Aviso: no se pudieron enviar las respuestas ({exc}); se reintenta en la próxima ejecución.")
+        return
+
+    for aviso in avisos:
+        print(f"Aviso: {aviso}")
+    if enviadas:
+        print(f"Respuestas enviadas por correo: {enviadas}")
 
 
 def registrar_error(states: dict, consulta_id: str, motivo: str) -> None:
@@ -163,6 +210,11 @@ def ejecutar(config: dict[str, Any]) -> int:
         f"{resumen['needs_review']} needs_review, "
         f"{resumen['error']} error"
     )
+
+    # Se responde después de guardar el estado: incluye consultas de ejecuciones anteriores
+    # cuya respuesta no se pudo enviar.
+    responder_correos(config, states)
+
     if resumen["error"]:
         print("Las consultas en error se vuelven a intentar en la próxima ejecución.")
         return EXIT_CON_ERRORES
@@ -176,13 +228,14 @@ def main(argv: list[str] | None = None) -> int:
         description="Envía las consultas de inbox/ a n8n y guarda sus estados en data/state.json.",
     )
     parser.add_argument("--config", default="config.json", help="ruta del config (por defecto config.json)")
-    parser.add_argument("--sin-correo", action="store_true", help="no bajar correos aunque haya IMAP configurado")
+    parser.add_argument("--sin-correo", action="store_true", help="no bajar ni responder correos aunque estén configurados")
     args = parser.parse_args(argv)
 
     try:
         config = cargar_config(config_path=args.config)
         if args.sin_correo:
             config.pop("imap_host", None)
+            config["responder_correos"] = False
         return ejecutar(config)
     except ConfigError as exc:
         print(f"Error de configuración: {exc}", file=sys.stderr)

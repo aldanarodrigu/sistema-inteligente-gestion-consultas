@@ -9,3 +9,4 @@ apikey*
 *.key
 credentials*.json
 database.sqlite*
+inbox/mail_*
