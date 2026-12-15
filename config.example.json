@@ -1,5 +1,12 @@
 {
   "webhook_url": "http://127.0.0.1:5678/webhook/consultas",
   "inbox_dir": "inbox",
-  "state_file": "data/state.json"
+  "state_file": "data/state.json",
+  "imap_host": "imap.gmail.com",
+  "imap_mailbox": "INBOX",
+  "imap_desde": "2026-12-14",
+  "responder_correos": true,
+  "smtp_host": "smtp.gmail.com",
+  "smtp_port": 465,
+  "responder_solo_a": []
 }

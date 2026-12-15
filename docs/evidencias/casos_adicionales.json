@@ -1,0 +1,19 @@
+{
+  "adicional_01": {
+    "id": "adicional_01",
+    "category": "fuera_de_alcance",
+    "status": "needs_review",
+    "answer": null,
+    "reason": "La consulta está fuera del alcance de la base de conocimiento y requiere derivación a revisión humana.",
+    "sources": []
+  },
+  "adicional_02": {
+    "id": "adicional_02",
+    "category": null,
+    "status": "error",
+    "answer": null,
+    "reason": "El archivo .txt está vacío.",
+    "sources": [],
+    "attempts": 1
+  }
+}

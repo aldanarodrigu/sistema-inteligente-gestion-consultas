@@ -1,0 +1,12 @@
+From: alumno@ejemplo.com
+To: consultas@ejemplo.com
+Subject: Consulta por curso
+Content-Type: text/html; charset="utf-8"
+
+<html>
+  <head><style>p { color: blue; }</style></head>
+  <body>
+    <p>Hola,</p>
+    <p>¿Programaci&oacute;n Inicial tiene costo?<br>Gracias.</p>
+  </body>
+</html>
