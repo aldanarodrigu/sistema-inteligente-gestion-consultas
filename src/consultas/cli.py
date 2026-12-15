@@ -45,6 +45,13 @@ def validar_config(config: dict[str, Any]) -> None:
     if "imap_desde" in config:
         fecha_desde_correo(config)
 
+    remitentes = config.get("leer_solo_de")
+    if remitentes is not None and (
+        not isinstance(remitentes, list)
+        or not all(isinstance(d, str) and "@" in d for d in remitentes)
+    ):
+        raise ConfigError("'leer_solo_de' debe ser una lista de direcciones de correo.")
+
     if not isinstance(config.get("responder_correos", False), bool):
         raise ConfigError("'responder_correos' debe ser true o false.")
     permitidos = config.get("responder_solo_a")
@@ -94,6 +101,7 @@ def descargar_correos(config: dict[str, Any]) -> None:
             config["inbox_dir"],
             config.get("imap_mailbox", "INBOX"),
             since=fecha_desde_correo(config),
+            senders=config.get("leer_solo_de"),
         )
     except MailError as exc:
         print(f"Aviso: no se pudieron bajar los correos ({exc}); se sigue con inbox/.")

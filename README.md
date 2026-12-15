@@ -328,7 +328,7 @@ En el archivo `config.json`, incorporar los siguientes parámetros, correspondie
 {
   "imap_host": "imap.gmail.com",
   "imap_mailbox": "INBOX",
-  "imap_desde": "2026-12-14",
+  "leer_solo_de": ["remitente@example.com"],
   "responder_correos": true,
   "smtp_host": "smtp.gmail.com",
   "smtp_port": 465
@@ -341,7 +341,8 @@ Estos parámetros deben incorporarse junto con los definidos anteriormente para 
 |---|---|
 | `imap_host` | Servidor de recepción de correos electrónicos. |
 | `imap_mailbox` | Carpeta del correo que se desea consultar. |
-| `imap_desde` | Fecha a partir de la cual se descargan los mensajes no leídos, en formato AAAA-MM-DD. |
+| `leer_solo_de` | Lista de direcciones de las que se descargan los mensajes no leídos. Los mensajes de otros remitentes no se descargan y quedan sin leer en el servidor. Si se omite, se descargan los mensajes de cualquier remitente; una lista vacía no descarga ninguno. |
+| `imap_desde` | Opcional. Fecha a partir de la cual se descargan los mensajes no leídos, en formato AAAA-MM-DD. Si se omite, no se filtra por fecha. |
 | `responder_correos` | Habilita o deshabilita el envío automático de respuestas. |
 | `smtp_host` | Servidor de envío de correos electrónicos. |
 | `smtp_port` | Puerto utilizado para la conexión SMTP mediante SSL. |

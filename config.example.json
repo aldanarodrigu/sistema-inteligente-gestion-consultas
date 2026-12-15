@@ -4,7 +4,6 @@
   "state_file": "data/state.json",
   "imap_host": "imap.gmail.com",
   "imap_mailbox": "INBOX",
-  "imap_desde": "2026-12-14",
   "responder_correos": true,
   "smtp_host": "smtp.gmail.com",
   "smtp_port": 465,

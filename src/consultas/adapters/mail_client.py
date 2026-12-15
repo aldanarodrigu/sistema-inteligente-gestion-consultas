@@ -1,6 +1,8 @@
 # Se conecta por IMAP, baja los mails no leídos, los guarda como inbox/mail_<uid>.txt y los marca como leídos.
 # Junto a cada .txt guarda mail_<uid>.json con el remitente y el hilo, para poder responder.
 
+import email
+import email.utils
 import imaplib
 import json
 from datetime import date
@@ -44,15 +46,32 @@ def connect(host, user, password, mailbox="INBOX"):
     return connection
 
 
-def list_unread_uids(connection, since: date | None = None):
+def _from_criteria(senders):
+    """Arma el criterio IMAP para varios remitentes: OR FROM a (OR FROM b FROM c)."""
+    if len(senders) == 1:
+        return ["FROM", f'"{senders[0]}"']
+    return ["OR", "FROM", f'"{senders[0]}"', *_wrap(_from_criteria(senders[1:]))]
+
+
+def _wrap(criteria):
+    """Agrupa un criterio compuesto entre paréntesis para usarlo dentro de un OR."""
+    if criteria[0] == "OR":
+        return ["(" + " ".join(criteria) + ")"]
+    return criteria
+
+
+def list_unread_uids(connection, since: date | None = None, senders=None):
     """Devuelve la lista de UIDs (texto) de los mails no leídos.
 
     Si se indica since, solo los recibidos ese día o después. IMAP compara
     solo la fecha (sin hora), según la zona horaria del servidor.
+    Si se indica senders, solo los enviados por esas direcciones.
     """
     criteria = ["UNSEEN"]
     if since is not None:
         criteria += ["SINCE", imap_date(since)]
+    if senders:
+        criteria += _from_criteria(list(senders))
 
     status, data = connection.uid("search", None, *criteria)
     if status != "OK":
@@ -111,6 +130,12 @@ def save_mail(inbox_dir, uid, question, metadata=None):
     return path
 
 
+def sender_address(raw):
+    """Devuelve la dirección del remitente (encabezado From) en minúsculas."""
+    message = email.message_from_bytes(raw)
+    return email.utils.parseaddr(message.get("From", ""))[1].strip().lower()
+
+
 def mark_as_read(connection, uid):
     """Marca el mail como leído."""
     status, _ = connection.uid("store", uid, "+FLAGS", "(\\Seen)")
@@ -118,20 +143,32 @@ def mark_as_read(connection, uid):
         raise MailError(f"No se pudo marcar como leído el mail {uid}")
 
 
-def download_unread(host, user, password, inbox_dir, mailbox="INBOX", since: date | None = None):
+def download_unread(host, user, password, inbox_dir, mailbox="INBOX", since: date | None = None, senders=None):
     """Baja los mails no leídos a inbox_dir. Devuelve la lista de archivos guardados.
 
     Con since, ignora los recibidos antes de esa fecha (quedan sin tocar en el servidor).
+    Con senders (lista de direcciones), solo baja los mails de esos remitentes; los demás
+    quedan sin tocar. Una lista vacía no baja ningún mail.
 
     El orden es: bajar sin marcar -> guardar -> marcar como leído.
     Si algo falla a mitad de camino, el mail queda no leído y se baja en la próxima ejecución.
     """
+    allowed = None
+    if senders is not None:
+        allowed = {address.strip().lower() for address in senders}
+        if not allowed:
+            return []
+
     connection = connect(host, user, password, mailbox)
     saved = []
 
     try:
-        for uid in list_unread_uids(connection, since):
+        for uid in list_unread_uids(connection, since, sorted(allowed) if allowed else None):
             raw = fetch_raw(connection, uid)
+            # IMAP compara FROM como texto parcial: se confirma la dirección exacta.
+            # Si no coincide, el mail queda sin tocar (no se marca como leído).
+            if allowed is not None and sender_address(raw) not in allowed:
+                continue
             metadata = extract_metadata(raw)
             if metadata["automatic"]:
                 # Respuestas automáticas, listas, rebotes y nuestras propias respuestas:

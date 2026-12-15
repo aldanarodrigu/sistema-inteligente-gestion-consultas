@@ -108,5 +108,47 @@ class DescargaConMetadatosTest(unittest.TestCase):
         self.assertEqual(meta["message_id"], "<m1@ej.com>")
         self.assertEqual(conexion.leidos, ["5", "6"])  # el automático se marca leído pero no se guarda
 
+
+class RemitentesPermitidosTest(unittest.TestCase):
+    def test_un_remitente_agrega_from_a_la_busqueda(self):
+        conexion = ConexionFalsa(b"")
+
+        mail_client.list_unread_uids(conexion, senders=["ana@ejemplo.com"])
+
+        self.assertEqual(conexion.busquedas, [(None, "UNSEEN", "FROM", '"ana@ejemplo.com"')])
+
+    def test_varios_remitentes_usan_or(self):
+        conexion = ConexionFalsa(b"")
+
+        mail_client.list_unread_uids(conexion, senders=["a@x.com", "b@x.com", "c@x.com"])
+
+        self.assertEqual(
+            conexion.busquedas,
+            [(None, "UNSEEN", "OR", "FROM", '"a@x.com"', '(OR FROM "b@x.com" FROM "c@x.com")')],
+        )
+
+    def test_solo_baja_el_remitente_exacto_y_no_toca_los_demas(self):
+        ana = (b"From: Ana <Ana@Ejemplo.com>\nSubject: Duda\n"
+               b"Content-Type: text/plain; charset=utf-8\n\nHola")
+        parecido = (b"From: otraana@ejemplo.com\nSubject: Otra\n"
+                    b"Content-Type: text/plain; charset=utf-8\n\nHola")
+        conexion = ConexionConMails({"5": ana, "6": parecido})
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(mail_client, "connect", return_value=conexion), \
+                patch.object(mail_client, "_close"):
+            guardados = mail_client.download_unread("imap", "u", "p", tmp, senders=["ana@ejemplo.com"])
+
+        self.assertEqual([p.name for p in guardados], ["mail_5.txt"])
+        self.assertEqual(conexion.leidos, ["5"])  # el otro queda sin leer en el servidor
+        self.assertEqual(conexion.busquedas, [(None, "UNSEEN", "FROM", '"ana@ejemplo.com"')])
+
+    def test_lista_vacia_no_baja_nada_ni_se_conecta(self):
+        with patch.object(mail_client, "connect") as connect:
+            guardados = mail_client.download_unread("imap", "u", "p", "inbox", senders=[])
+
+        self.assertEqual(guardados, [])
+        connect.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()

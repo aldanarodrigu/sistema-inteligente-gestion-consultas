@@ -191,6 +191,21 @@ class TestCli(unittest.TestCase):
     def test_sin_imap_desde_no_filtra_por_fecha(self):
         self.assertIsNone(cli.fecha_desde_correo(self.config))
 
+    def test_leer_solo_de_debe_ser_lista_de_direcciones(self):
+        for valor in ("ana@ejemplo.com", ["sin-arroba"], [1]):
+            with self.subTest(valor=valor):
+                self.config["leer_solo_de"] = valor
+                with self.assertRaises(cli.ConfigError):
+                    cli.validar_config(self.config)
+
+    def test_pasa_los_remitentes_a_la_descarga(self):
+        config = dict(self.config, imap_host="imap.example", leer_solo_de=["ana@ejemplo.com"])
+        with patch.dict("os.environ", {"IMAP_USER": "u", "IMAP_PASSWORD": "p"}), \
+                patch("consultas.adapters.mail_client.download_unread", return_value=[]) as descarga:
+            cli.descargar_correos(config)
+
+        self.assertEqual(descarga.call_args.kwargs["senders"], ["ana@ejemplo.com"])
+
     def test_sin_correo_desactiva_las_respuestas(self):
         config_path = Path(self.tmp.name) / "config.json"
         config_path.write_text(json.dumps(dict(self.config, responder_correos=True)), encoding="utf-8")
