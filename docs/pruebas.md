@@ -38,8 +38,7 @@ Describan el cambio, por qué lo propusieron y los resultados antes/después con
 
 Distingan problemas técnicos, respuestas no fundamentadas y decisiones de derivación incorrectas.
 
-## Resultados  
-
+## Registro de pruebas
 "consulta_001": 
 "id": "consulta_001",
 "category": "cursos",
