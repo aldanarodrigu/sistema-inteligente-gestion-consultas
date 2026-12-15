@@ -32,9 +32,32 @@ Indiquen versión del modelo y n8n, fecha, comando, copia de datos y cómo repet
 
 ## Comparación de una mejora
 
-Describan el cambio, por qué lo propusieron y los resultados antes/después con el conjunto público completo. Conserven regresiones y casos fallidos.
+### 8.1. Diagnóstico y propuesta
+
+En los resultados comunicados, la consulta 011 fue derivada correctamente, pero el motivo menciona únicamente la ausencia de fechas anunciadas para enero. La consulta pregunta también específicamente por cursos presenciales, sobre los que la documentación no publica información para el verano.
+
+Se propone evaluar una mejora del prompt que solicite identificar de forma concreta cada parte no resoluble y explicar qué información falta, sin deducir que una actividad no existirá por ausencia de datos publicados.
+
+Esta es una propuesta de mejora, no un cambio ya aplicado ni una comparación experimental completada. Si el equipo dispone de una modificación anterior con evidencias antes y después, puede documentarla en su lugar.
+
+### 8.2. Procedimiento de comparación
+
+1. Conservar la versión inicial del workflow y registrar el commit, modelo, fecha y configuración utilizados.
+2. Ejecutar el conjunto completo de 12 consultas con un estado nuevo, registrando las respuestas y sus fuentes.
+3. Aplicar únicamente el cambio de prompt que se desea evaluar y guardar la versión modificada.
+4. Repetir las 12 consultas con otro archivo de estado nuevo, manteniendo las demás condiciones.
+5. Comparar estados, categorías, contenido, fundamentación y motivos de derivación. Conservar también fallos y regresiones.
+6. Decidir si conservar o descartar el cambio según los resultados obtenidos, dejando constancia del motivo.
+
 
 ## Limitaciones
+
+- Las pruebas automatizadas verifican reglas del código Python con datos controlados y servicios simulados, no la disponibilidad de servicios externos.
+- La validación del JSON comprueba la estructura y coherencia de los campos, pero no verifica por sí sola la veracidad de cada afirmación ni que se hayan respondido todas las partes de una consulta.
+- Los resultados de Gemini pueden variar entre ejecuciones incluso manteniendo la misma configuración. Se evalúan los hechos, las fuentes y la política de derivación, no la coincidencia literal del texto.
+- Un error técnico debe distinguirse de una respuesta no fundamentada o de una derivación incorrecta. Los dos últimos son problemas de calidad funcional, aunque el JSON sea válido.
+- El registro de envíos reduce duplicados en condiciones normales, pero no garantiza un envío único si el proceso se interrumpe entre la entrega y su registro.
+- No se cuenta con la salida original de la ejecución funcional comunicada ni con evidencia suficiente para concluir las pruebas adicionales, la comparación de mejora o el envío real de correos.
 
 Distingan problemas técnicos, respuestas no fundamentadas y decisiones de derivación incorrectas.
 
