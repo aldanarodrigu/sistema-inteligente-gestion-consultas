@@ -10,6 +10,10 @@ El sistema permite analizar consultas, generar respuestas fundamentadas en la do
 - Valentina Martínez.
 - Bruno Castro.
 
+## Presentación
+
+La presentación utilizada en la defensa del proyecto está disponible en [Canva](https://canva.link/ewd2uyhsf9tuf6o).
+
 ## Funcionalidades del sistema
 
 - Lectura y procesamiento de consultas almacenadas en archivos de texto.
