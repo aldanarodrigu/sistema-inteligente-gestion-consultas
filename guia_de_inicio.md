@@ -1,6 +1,6 @@
 # Guía de inicio
 
-Consulten la consigna y las tareas del proyecto en la plataforma. El contrato y los estados están en la [especificación técnica](especificacion_tecnica.md).
+Consulten la consigna y las tareas del proyecto en la plataforma.
 
 ## Requisitos
 
