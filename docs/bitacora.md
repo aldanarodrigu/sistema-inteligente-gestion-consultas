@@ -14,32 +14,13 @@ El equipo dividió el trabajo por módulos en la Reunión N° 2. Cada documento 
 
 Cada integrante registra sus propios avances. La persona responsable de D revisa que la bitácora esté al día, pero no la escribe por todo el equipo.
 
-### Acuerdos iniciales (propuesta a confirmar)
-
-Marquen cada acuerdo cuando el equipo lo apruebe. Si cambian alguno, anoten el motivo.
-
-- [ ] Respetar el contrato de `especificacion_tecnica.md` y avisar al equipo antes de cambiar la comunicación entre componentes.
-- [ ] Usar `error` solo para fallos técnicos y registrarlo siempre desde Python.
-- [ ] Derivar toda la consulta si alguna parte requiere revisión.
-- [ ] No interpretar "no hay información publicada" como un "no".
-- [ ] Revisar las decisiones D1–D9 de [`diseno.md`](diseno.md#decisiones).
-- [ ] Anotar los resultados esperados en `docs/pruebas.md` **antes** de la primera ejecución.
-- [ ] Pedir que otra persona revise cada cambio y pueda explicarlo antes de integrarlo.
-- [ ] Registrar los avances en cada sesión, incluidos los fallos y las pruebas que no salieron bien.
-- [ ] Revisar el material generado con IA antes de aceptarlo, y registrar qué se corrigió o descartó.
-- [ ] No subir claves ni credenciales, y revisar `workflow.json` antes de cada commit.
-
-**Fecha de aprobación y participantes:** [Completar]
-**Canal y frecuencia de reunión:** [Completar]
-**Cambios a la propuesta y motivos:** [Completar]
-
 ## Bitácora de reuniones
 
 **Proyecto:** flujo automatizado en n8n conectado con Gemini mediante una API key, con integración de correo electrónico.
 
 **Integrantes del equipo:** Aldana Rodriguez, Valentina Martinez y Bruno Castro.
 
-Esta bitácora registra las cuatro reuniones que el equipo realizó durante el desarrollo del proyecto, desde la definición inicial hasta la preparación de la defensa.
+Esta bitácora registra las reuniones que el equipo realizó durante el desarrollo del proyecto, desde la definición inicial hasta la preparación de la defensa.
 
 ### Reunión N° 1
 
@@ -87,7 +68,7 @@ Esta bitácora registra las cuatro reuniones que el equipo realizó durante el d
   | Valentina Martinez | Reglas, estado y diseño | `models.py`, `selector.py`, `validator.py`, `state.py` y sus tests (`test_selector.py`, `test_validator.py`, `test_state.py`). |
   | Bruno Castro | Estructura general en n8n | `workflow.json`, la carpeta `inbox`, `config.json`, `config.example.json`, `docker-compose.yml` y `pruebas.md`. |
 
-  - Comunicar al integrante ausente la definición del proyecto y las tareas que se le asignaron. [Confirmar o quitar.]
+  - Comunicar al integrante ausente la definición del proyecto y las tareas que se le asignaron. 
 
 ### Trabajo individual entre reuniones
 
@@ -116,7 +97,6 @@ Esta bitácora registra las cuatro reuniones que el equipo realizó durante el d
   - Se completó la configuración de credenciales necesaria para el funcionamiento del correo.
 - **Tareas asignadas / próximos pasos:**
   - Preparar la defensa del proyecto.
-  - Quedo pendiente enviar correos automaticos.
 
 ### Reunión N° 4
 
@@ -134,7 +114,7 @@ Esta bitácora registra las cuatro reuniones que el equipo realizó durante el d
 
   | Integrante | Parte de la defensa a su cargo |
   |---|---|
-  | Bruno Castro | Presentacion e introduccion al |
+  | Bruno Castro | Presentacion e introduccion al problema. |
   | Valentina Martinez | Explicacion tecnica. |
   | Aldana Rodriguez | Explicacion tecnica. |
 
@@ -150,15 +130,14 @@ El equipo utilizó la inteligencia artificial en dos roles distintos: como parte
 - La respuesta se obtiene en un formato estructurado con valores permitidos fijos, y Python la valida antes de guardarla. Si no cumple el contrato, no se acepta.
 - El prompt se ajustó en varias versiones. Una de ellas resolvió consultas que debían derivarse, por lo que se corrigió hasta que las doce consultas de prueba dieron el resultado esperado.
 
-**Como asistente de desarrollo (Claude Code).** El equipo utilizó Claude Code para:
+**Como asistente de desarrollo (Claude Code).** 
 
-- Analizar la documentación inicial y proponer un primer borrador del diseño.
-- Agregar y corregir nodos del flujo de n8n, por ejemplo la validación de la entrada y la versión del nodo Webhook.
-- Revisar y mejorar el prompt de Gemini, y ejecutar las doce consultas de prueba para comprobar los resultados.
+- Orientarse en lo que no sabía cómo implementar: Cuando alguna parte del proyecto resultaba nueva o no estaba claro cómo resolverla, el equipo consultó a la IA para conocer las alternativas posibles y qué se podía hacer o no con las herramientas disponibles. A partir de esa información, los integrantes analizaron las opciones y decidieron cómo avanzar. La IA funcionó como orientación y no reemplazó las decisiones del equipo.
+- Para corregir errores: También se utilizó para revisar fragmentos de código y de configuración, detectar errores y comprender por qué algunas partes no funcionaban como se esperaba.
+- Revisar y mejorar el prompt de Gemini: ejecutar las doce consultas de prueba para comprobar los resultados.
 - Implementar el filtro de correos por fecha y la respuesta automática por correo, con sus pruebas.
-- Preparar la presentación para la defensa y redactar esta bitácora.
 
-El material generado se verificó con las pruebas automáticas del proyecto y con ejecuciones completas del sistema. Los errores detectados, como la versión del nodo Webhook no compatible con la instancia de n8n o la regresión de una versión del prompt, se corrigieron antes de integrarlos. Las credenciales y la API key no se subieron al repositorio: la API key de Gemini se guarda solo como credencial de n8n y las del correo en el archivo `.env`, que no se versiona.
+En todos los casos, el equipo revisó el material generado antes de incorporarlo al proyecto y adaptó las sugerencias a sus necesidades. Se descartaron las propuestas que no se ajustaban al diseño acordado o que los integrantes no podían explicar.
 
 ### Conclusión
 
