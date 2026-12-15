@@ -6,9 +6,20 @@ Indiquen versión del modelo y n8n, fecha, comando, copia de datos y cómo repet
 
 ## Casos y resultados
 
-| Caso o identificador | Entrada o condición | Comportamiento esperado antes de ejecutar | Resultado observado | Fuentes y evidencia | Conclusión y acción |
+| Caso | Entrada | Comportamiento esperado según la documentación | Resultado comunicado | Fuentes declaradas | Conclusión |
 |---|---|---|---|---|---|
-| Completar | | | | | |
+| 001 | ¿Necesito saber programar para inscribirme en Programación Inicial? | `resolved`: no se requieren conocimientos previos de programación. | `resolved`: no requiere conocimientos previos ni experiencia laboral. | `cursos`, `inscripciones` | Coincide; agrega un dato institucional pertinente. |
+| 002 | ¿Qué días y a qué hora se dicta Programación Inicial en marzo de 2027? | `resolved`: martes y jueves de 19 a 21 h. | `resolved`: inicio 09/03/2027, martes y jueves de 19 a 21 h, hora uruguaya. | `calendario` | Coincide. |
+| 003 | ¿Qué datos necesito para completar la inscripción? | `resolved`: correo y datos del formulario; edad mínima de 16 años. | `resolved`: indica los tres requisitos. | `inscripciones` | Coincide. |
+| 004 | ¿Programación Inicial tiene costo? | `resolved`: es gratuito. | `resolved`: es gratuito. | `cursos` | Coincide. |
+| 005 | ¿Cómo consigo la constancia digital? | `resolved`: completar al menos 80 % de actividades obligatorias y entregar el proyecto final; envío en PDF dentro de dos semanas. | `resolved`: informa requisitos, plazo y alcance de la constancia. | `certificaciones` | Coincide. |
+| 006 | ¿Cómo puedo contactar al área administrativa? | `resolved`: correo institucional; no hay sede de atención al público. | `resolved`: indica correo y ausencia de sede. | `institucion` | Coincide. |
+| 007 | ¿Piden experiencia para Programación Inicial y cuál es su horario? | `resolved`: sin experiencia laboral previa; martes y jueves de 19 a 21 h. | `resolved`: responde ambas preguntas y agrega fecha de inicio. | `cursos`, `inscripciones`, `calendario` | Coincide; categoría principal `cursos` razonable. |
+| 008 | ¿Programación Inicial es gratuito y entregan algún certificado? | `resolved`: gratuito; constancia digital bajo las condiciones indicadas en la base. | `resolved`: responde costo, requisitos, plazo y alcance de la constancia. | `cursos`, `certificaciones` | Coincide; categoría principal `cursos` razonable. |
+| 009 | Tengo 17 años. ¿Puedo inscribirme y planean ofrecer cursos presenciales en enero de 2027? | `needs_review`: cumple la edad mínima, pero no hay información publicada sobre la oferta presencial solicitada; derivar toda la consulta. | `needs_review`: explica la falta de información sobre cursos presenciales. | `inscripciones`, `cursos`, `calendario` | Coincide; no corresponde responder parcialmente. |
+| 010 | ¿Cómo me inscribo y puedo pagar en cuotas? | `needs_review`: existe información sobre inscripción, pero no sobre pagos en cuotas; derivar toda la consulta. | `needs_review`: indica que falta información sobre cuotas. | `inscripciones` | Coincide. |
+| 011 | ¿Habrá cursos presenciales durante enero de 2027? | `needs_review`: no hay información publicada sobre presencialidad para el verano ni fechas anunciadas para enero. | `needs_review`: indica que no hay fechas anunciadas para enero. | `cursos`, `calendario` | Estado correcto; el motivo debería mencionar también la modalidad presencial. |
+| 012 | ¿Cuánto dura el curso? | `needs_review`: falta identificar el curso. | `needs_review`: explica la ambigüedad. | `cursos` | Coincide. |
 
 ## Comparación de una mejora
 
