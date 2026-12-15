@@ -21,14 +21,11 @@ La plataforma presenta el proyecto y sus tareas. La especificación define el in
 | `http_client.py` | Función `call_n8n` para el transporte HTTP |
 | `config.example.json` | Configuración local de ejemplo, sin claves |
 | `data/.gitkeep` | Carpeta para los archivos de ejecución locales |
-| `plantillas/` | Modelos vacíos de diseño, bitácora y pruebas |
 | `guia_de_inicio.md` | Preparación, verificaciones del entorno y diagnóstico |
 | `especificacion_tecnica.md` | Contrato JSON y política de estados requeridos para implementar y probar |
 | `criterios_evaluacion.md` | Rúbrica pública y evidencias evaluadas |
 
 El equipo desarrollará `processor.py` y `workflow.json` siguiendo la consigna de la plataforma y la especificación técnica.
-
-Pueden usar las plantillas de `plantillas/` para crear los documentos de `docs/` al comenzar el primer hito. Si ya escribieron sus documentos, conserven ese trabajo. Las plantillas no son evidencias de trabajo hasta que el equipo las complete.
 
 ## Documentación de la solución del equipo
 
