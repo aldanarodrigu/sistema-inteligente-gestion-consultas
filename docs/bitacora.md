@@ -12,7 +12,7 @@ El equipo dividió el trabajo por módulos en la Reunión N° 2. Cada documento 
 | Valentina Martinez | Reglas, estado y diseño | `models.py`, `selector.py`, `validator.py`, `state.py` y sus tests (`test_selector.py`, `test_validator.py`, `test_state.py`). En la Reunión N° 3, la exportación del flujo de n8n. | Redacta el documento de diseño y revisa `pruebas.md` y la bitácora. |
 | Bruno Castro | Estructura general en n8n | `workflow.json`, la carpeta `inbox`, `config.json`, `config.example.json`, `docker-compose.yml` y `pruebas.md`. En la Reunión N° 3, los nodos de lectura del flujo de n8n. | Redacta `pruebas.md` (lo revisa Valentina). |
 
-Cada integrante registra sus propios avances. La persona responsable de D revisa que la bitácora esté al día, pero no la escribe por todo el equipo.
+Cada integrante registra sus propios avances. 
 
 ## Bitácora de reuniones
 
