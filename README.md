@@ -451,6 +451,106 @@ El procesador devuelve un código de salida que permite identificar el resultado
 
 Los errores relacionados con el servicio de correo electrónico se informan mediante avisos y se gestionan independientemente del estado de procesamiento de las consultas.
 
+## Guía para la demo
+
+Esta sección reúne los pasos para mostrar el sistema funcionando de principio a fin. Todos los comandos se ejecutan desde la raíz del repositorio.
+
+### 1. Preparación (antes de la presentación)
+
+1. Iniciar n8n y esperar a que el servicio esté disponible:
+
+   ```bash
+   docker compose up -d --wait
+   ```
+
+2. Ingresar a [http://localhost:5678](http://localhost:5678) y comprobar que el workflow esté **publicado** y con la credencial de Gemini configurada.
+3. Comprobar que el workflow responde, con la consulta de prueba de la sección [Comprobar el funcionamiento del workflow](#4-comprobar-el-funcionamiento-del-workflow).
+4. Partir de un estado vacío, para que las doce consultas se procesen desde cero. El archivo `data/state.json` no se versiona, por lo que conviene moverlo en lugar de borrarlo:
+
+   ```bash
+   mv data/state.json data/state_anterior.json
+   ```
+
+   En Windows (PowerShell): `Move-Item data\state.json data\state_anterior.json`.
+
+   No mover `data/respuestas_enviadas.json`: evita que se vuelvan a responder correos ya contestados.
+
+5. Verificar que `inbox/` contenga solo las consultas que se desean mostrar.
+6. Si se va a mostrar el correo, comprobar que `.env` tenga las credenciales y que `config.json` incluya la dirección de prueba en `leer_solo_de` y en `responder_solo_a`.
+
+### 2. Procesamiento de las consultas
+
+```bash
+python3 processor.py --sin-correo
+```
+
+Resultado esperado: las doce consultas se procesan y el resumen indica `8 resolved, 4 needs_review, 0 error`. Para cada consulta derivada, la terminal muestra el motivo.
+
+Luego se puede abrir `data/state.json` para mostrar la respuesta completa de una consulta resuelta (por ejemplo, `consulta_008`) y el motivo de una derivada (por ejemplo, `consulta_010`).
+
+### 3. Persistencia del estado
+
+Ejecutar nuevamente el mismo comando:
+
+```bash
+python3 processor.py --sin-correo
+```
+
+Resultado esperado: `ya finalizadas: 12 | a procesar: 0`. Las consultas `resolved` y `needs_review` no se vuelven a enviar a n8n.
+
+### 4. Consulta por correo electrónico
+
+1. Desde la dirección configurada en `leer_solo_de`, enviar un correo a la casilla configurada en `.env`, con una consulta en el cuerpo (por ejemplo, "¿Programación Inicial tiene costo?"). No abrir el correo en la casilla receptora, ya que el sistema descarga solo los mensajes no leídos.
+2. Ejecutar el procesador con correo:
+
+   ```bash
+   python3 processor.py
+   ```
+
+3. Resultado esperado: la terminal informa `Correos nuevos guardados en inbox/: 1`, procesa la consulta `mail_<uid>` y muestra `Respuestas enviadas por correo: 1`.
+4. Mostrar la respuesta recibida en la casilla remitente, dentro del mismo hilo. Si la consulta resultó `needs_review`, la respuesta informa que una persona la revisará.
+
+Los correos de otros remitentes no se descargan y permanecen sin leer en el servidor.
+
+### 5. Manejo de errores (opcional)
+
+**Entrada inválida.** n8n rechaza una consulta sin `question` sin llamar a Gemini:
+
+```bash
+curl -i -X POST http://localhost:5678/webhook/consultas \
+-H "Content-Type: application/json" \
+-d '{"id":"demo_invalida"}'
+```
+
+Resultado esperado: `HTTP/1.1 400`.
+
+**Fallo técnico y reintento.** Se agrega una consulta nueva, se detiene n8n y se ejecuta el procesador:
+
+```bash
+echo "¿Cómo puedo contactar al área administrativa?" > inbox/demo_error.txt
+docker compose stop n8n
+python3 processor.py --sin-correo
+```
+
+Resultado esperado: `demo_error` queda en `error`, el procesador termina con código `1` y las consultas ya finalizadas no se modifican. Luego se vuelve a iniciar n8n y se ejecuta otra vez:
+
+```bash
+docker compose up -d --wait
+python3 processor.py --sin-correo
+```
+
+Resultado esperado: solo se reintenta `demo_error`, que pasa a `resolved`. Al terminar, borrar `inbox/demo_error.txt`.
+
+### Problemas frecuentes durante la demo
+
+| Situación | Causa probable | Qué hacer |
+|---|---|---|
+| Una consulta queda en `error` con HTTP 502 | Se superó el límite de 15 solicitudes por minuto del plan gratuito de Gemini | Esperar un minuto y volver a ejecutar; solo se reintentan las consultas en `error` |
+| Todas las consultas quedan en `error` | n8n no está iniciado o el workflow no está publicado | Ejecutar `docker compose up -d --wait` y publicar el workflow |
+| `ya finalizadas: 12 \| a procesar: 0` en la primera ejecución | Quedó el `data/state.json` de una ejecución anterior | Moverlo como se indica en la preparación |
+| `Login IMAP rechazado` | Credenciales incorrectas en `.env` | Revisar `IMAP_USER` y la contraseña de aplicación |
+| `Correos nuevos guardados en inbox/: 0` | El correo se abrió antes de ejecutar o el remitente no está en `leer_solo_de` | Marcarlo como no leído en la casilla receptora o revisar `config.json` |
+
 ## Gestión de estados y persistencia
 
 Cada consulta se identifica mediante el nombre de su archivo de texto, sin la extensión `.txt`. Este identificador permite asociar la consulta con su resultado y mantener un registro de su procesamiento.
