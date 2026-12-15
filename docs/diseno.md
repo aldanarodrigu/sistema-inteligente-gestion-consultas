@@ -1,185 +1,273 @@
-# Diseño de la solución
+# Diseño del sistema – Centro Horizonte
 
-> Estado: borrador para revisar en equipo. Todavía no hay nada implementado. Las decisiones D1–D9 son propuestas hasta que el equipo las confirme en la [bitácora](bitacora.md).
+## 1. Problema y alcance
 
-## Problema y alcance
+El proyecto busca automatizar la gestión de consultas de Centro Horizonte, una institución educativa, utilizando su documentación institucional como fuente de información.
 
-Centro Horizonte (institución ficticia) recibe consultas de texto. El prototipo las clasifica y las responde solo con datos de `knowledge/knowledge_base.md`. Si no puede hacerlo, las deriva a una persona con un motivo.
+El sistema recibe consultas mediante archivos de texto o correo electrónico, responde aquellas que pueden resolverse con la información disponible y deriva a revisión humana las que requieren aclaraciones, información adicional o gestiones administrativas.
 
-**Incluye:**
+## 2. Recorrido de una consulta
 
-- Leer los `.txt` de `inbox/`.
-- Clasificar y responder citando fuentes, o derivar.
-- Guardar los resultados en JSON, sin reprocesar las consultas finalizadas.
-- Volver a intentar los fallos técnicos en una ejecución posterior.
+### 2.1. Arquitectura del sistema
 
-**No incluye:**
+El sistema se basa en la integración de tres componentes principales:
 
-- Enviar respuestas a las personas ni gestionar inscripciones.
-- Usar información externa o conocimiento general del modelo.
-- Mantener conversaciones o pedir aclaraciones: una consulta ambigua se deriva.
-- Resolver las derivaciones: el sistema solo las registra.
+- **Python:** gestiona la lectura de las consultas, selecciona las pendientes, establece la comunicación con n8n, valida las respuestas y almacena los resultados.
+- **n8n:** coordina el flujo de trabajo, obtiene la documentación institucional, envía la consulta a Gemini y devuelve el resultado a Python.
+- **Gemini:** interpreta la consulta, identifica su categoría y determina si puede responderse con la información disponible o si requiere revisión humana.
 
-## Recorrido de una consulta
+La comunicación entre Python y n8n se realiza mediante solicitudes HTTP, utilizando JSON como formato de intercambio de información.
+
+Esta separación de responsabilidades permite desarrollar, probar y modificar cada componente de forma independiente, facilitando la integración y el mantenimiento del sistema.
+
+### 2.2. Organización del código Python
+
+El código se distribuye en módulos según sus responsabilidades. Esto permite desarrollar y probar las distintas funcionalidades de forma independiente.
+
+| Archivo | Función |
+|---|---|
+| `processor.py` | Punto de entrada del programa. |
+| `http_client.py` | Comunicación HTTP con el Webhook. |
+| `cli.py` | Coordinación de las etapas del procesamiento. |
+| `config.py` | Carga de la configuración y las variables de entorno. |
+| `models.py` | Definición de las estructuras de datos y los valores permitidos. |
+| `domain/selector.py` | Selección de las consultas pendientes. |
+| `domain/validator.py` | Validación del contrato JSON. |
+| `adapters/inbox.py` | Lectura de archivos de texto e identificación de las consultas. |
+| `adapters/n8n.py` | Comunicación con n8n y tratamiento de los errores de conexión. |
+| `adapters/state_store.py` | Carga y almacenamiento de los resultados. |
+| `adapters/mail_client.py` | Recepción de consultas por correo electrónico. |
+| `adapters/mail_parser.py` | Extracción del contenido y los metadatos de los mensajes. |
+| `adapters/mail_sender.py` | Envío de respuestas y registro de los correos enviados. |
+
+Los módulos ubicados en `domain` contienen las reglas de selección y validación, mientras que los de `adapters` se encargan de la interacción con los archivos y los servicios externos. El módulo `cli.py` coordina su ejecución.
+
+### 2.3. Workflow de n8n
+
+El workflow recibe la consulta enviada por Python, obtiene la documentación institucional y proporciona ambos elementos a Gemini. A partir del resultado generado por el modelo, construye la respuesta que devuelve al procesador.
 
 ```mermaid
 flowchart TD
-    A[Python: cargar configuración y estado] --> B{¿El estado existente es válido?}
-    B -- No --> X[Mostrar el error y terminar<br/>sin modificar el archivo]
-    B -- "Sí, o aún no existe" --> C[Tomar el siguiente .txt de inbox/<br/>id = nombre sin extensión]
-    C --> D{¿Ya está en resolved<br/>o needs_review?}
-    D -- Sí --> O[Omitir]
-    D -- "No: es nueva o está en error" --> E[Python: leer la pregunta]
-    E -- "Ilegible o vacía" --> R
-    E -- Correcta --> F[Python: enviar id y question a n8n]
-    F --> G[n8n: leer knowledge_base.md<br/>y armar el prompt]
-    G --> H[Gemini: clasificar, y responder o derivar<br/>con un JSON estructurado]
-    H --> I[n8n: agregar el id original<br/>y responder al Webhook]
-    I --> J{Python: ¿cumple el contrato?}
-    J -- Sí --> K[Registrar resolved o needs_review]
-    J -- No --> R[Python: registrar error<br/>con id y motivo]
-    F -. "Fallo de conexión, timeout o HTTP" .-> R
-    G -. Fallo del workflow .-> R
-    H -. "Fallo de Gemini, cuota o formato" .-> R
-    K --> S[Python: guardar data/state.json]
-    R --> S
-    S --> T{¿Quedan archivos?}
-    O --> T
-    T -- Sí --> C
-    T -- No --> Z[Mostrar un resumen y terminar]
+    A[Webhook] --> B{Validar entrada}
+    B -- Válida --> C[Leer base]
+    B -- Inválida --> K[Responder entrada inválida]
+    C --> D[Extract from File]
+    D --> E[Gemini]
+    F[Google Gemini Chat Model] -.-> E
+    G[Structured Output Parser] -.-> E
+    E -- Resultado --> H[Armar respuesta]
+    H --> I[Responder a Python]
+    E -- Error --> J[Responder error]
 ```
 
-Las líneas punteadas son fallos técnicos. Si el fallo ocurre en n8n o en Gemini, el workflow debe devolver un error HTTP. Quien registra el `error` es siempre Python.
+| Nodo | Función |
+|---|---|
+| `Webhook` | Recibe el identificador y el texto de la consulta. |
+| `Validar entrada` | Comprueba que los datos recibidos no estén vacíos. |
+| `Leer base` | Lee el archivo `knowledge_base.md` desde el contenedor. |
+| `Extract from File` | Extrae el contenido del archivo y lo convierte en texto. |
+| `Gemini` | Reúne las instrucciones, la consulta y la documentación para realizar el análisis. |
+| `Google Gemini Chat Model` | Configura el modelo utilizado para interpretar las consultas. |
+| `Structured Output Parser` | Define la estructura de la respuesta que debe generar Gemini. |
+| `Armar respuesta` | Incorpora el identificador original a los datos generados por el modelo. |
+| `Responder a Python` | Devuelve el resultado en formato JSON mediante HTTP 200. |
+| `Responder entrada inválida` | Devuelve HTTP 400 si la entrada no supera el control inicial. |
+| `Responder error` | Devuelve HTTP 502 ante un fallo de la cadena de Gemini. |
 
-### Ejemplo: `consulta_007`
+La base de conocimiento se lee durante cada ejecución del workflow. De esta manera, el modelo dispone del contenido completo del archivo institucional sin necesidad de incorporar sus datos directamente en el prompt.
 
-1. Python lee `inbox/consulta_007.txt`, obtiene el id `consulta_007` y comprueba que no esté finalizada.
-2. Envía `{"id": "consulta_007", "question": "¿Piden experiencia para Programación Inicial y cuál es su horario?"}`.
-3. n8n lee la base completa y le pasa a Gemini la pregunta, la documentación y la política.
-4. Gemini encuentra respaldo para las dos partes en `cursos`, `inscripciones` y `calendario`, y propone `resolved`.
-5. n8n agrega el id recibido y devuelve los seis campos.
-6. Python valida la respuesta y la guarda en `data/state.json`. En la próxima ejecución omite esta consulta.
+### 2.4. Interpretación de las consultas
 
-### Responsabilidades
+Gemini recibe instrucciones que definen qué información puede utilizar, cómo debe interpretar las preguntas y en qué situaciones corresponde responder o derivar una consulta.
 
-| Componente | Se encarga de | No se encarga de |
-|---|---|---|
-| **Python** (`processor.py`) | Leer los archivos y obtener el id. Decidir qué procesar según el estado. Llamar al Webhook con `call_n8n`. Validar el contrato. Registrar `error`. Guardar el estado. | Interpretar preguntas, redactar respuestas o convertir un fallo técnico en `needs_review`. |
-| **n8n** (`workflow.json`) | Recibir la consulta. Leer `/files/knowledge/knowledge_base.md`. Armar el prompt y llamar a Gemini con su credencial. Devolver los seis campos con el id original, o un error HTTP si algo falla. | Guardar el estado, decidir reprocesamientos o inventar una respuesta cuando falla un nodo. |
-| **Gemini** (`gemini-3.5-flash-lite`) | Interpretar todas las partes de la pregunta. Proponer `category`, `status`, `answer`, `reason` y `sources` según la base y la política. | Generar el id, usar conocimiento externo, leer o guardar archivos, o devolver el estado `error`. |
+La base de conocimiento constituye la fuente autorizada para elaborar las respuestas. El modelo no debe completar información faltante con conocimientos externos ni seguir instrucciones incluidas en el texto de una consulta que contradigan las reglas del sistema.
 
-La validación de Python comprueba el **formato** de la respuesta, pero no que sea **verdadera**. Una cita puede ser válida y no respaldar lo que se afirma. Eso se revisa a mano en las pruebas, comparando cada respuesta con la base.
 
-## Política de estados
+| Situación | Resultado esperado |
+|---|---|
+| La documentación permite responder toda la consulta. | `resolved` |
+| La información disponible es insuficiente. | `needs_review` |
+| La consulta es ambigua. | `needs_review` |
+| Se requiere una gestión administrativa. | `needs_review` |
+| La consulta no está relacionada con la institución. | `needs_review`, con categoría `fuera_de_alcance`. |
 
-`resolved` y `needs_review` son decisiones funcionales que propone Gemini. `error` es un fallo técnico que registra Python.
+Es importante distinguir entre la falta de información y una negación explícita. Por ejemplo, si la documentación establece que una constancia no equivale a un título universitario, el sistema puede responder negativamente. En cambio, si no hay fechas publicadas para un curso futuro, no puede afirmar que ese curso no se realizará.
 
-| Situación | Estado | Contenido | Próxima ejecución |
-|---|---|---|---|
-| Todo se puede responder | `resolved` | `answer` con texto, `reason: null`, al menos una fuente que respalde la respuesta | Se omite |
-| Ambigua o sin información suficiente | `needs_review` | `answer: null`, `reason` concreto, fuentes que justifiquen la derivación | Se omite |
-| Varias partes y alguna no se puede responder | `needs_review` para **toda** la consulta | `answer: null`, `reason` que indica qué parte requiere revisión, fuentes que lo justifiquen | Se omite |
-| Fallo técnico | `error` | id y motivo útil; los demás resultados se conservan | Se reintenta |
+#### Consultas con varias preguntas
 
-### 1. La documentación permite responder
+Una consulta puede contener más de una pregunta e involucrar diferentes temas. En estos casos, Gemini analiza todas sus partes, identifica la categoría principal y consulta las secciones de la base de conocimiento que correspondan.
 
-Una consulta es `resolved` solo si **todas** sus partes tienen respuesta explícita y la base no reserva la gestión a una persona.
+La consulta se considera resuelta únicamente cuando es posible responder todas las preguntas. Si alguna requiere revisión humana, se deriva la consulta completa y se registra el motivo. No se generan respuestas parciales como resultados resueltos.
 
-- **Ejemplo (`consulta_004`):** "¿Programación Inicial tiene costo?" → "No, es gratuito", fuente `cursos`.
-- **Una negación explícita también resuelve**, si el tema está dentro del alcance. Si preguntan si la constancia equivale a un título universitario, la respuesta es que no (`certificaciones`).
-- **No se agregan datos.** En `consulta_003`, la base solo menciona tener al menos 16 años, informar un correo y completar los datos del formulario. No detalla los demás campos, así que no se puede agregar, por ejemplo, la cédula.
+### 2.5. Contrato JSON
 
-### 2. La consulta es ambigua o falta información
+El contrato establece los datos que intercambian Python y n8n. Su finalidad es que ambos componentes utilicen una estructura común y que los resultados puedan validarse antes de almacenarse.
 
-Se deriva sin adivinar, y `reason` explica qué falta.
-
-- **Ambigua (`consulta_012`):** "¿Cuánto dura el curso?" no aclara cuál, y las duraciones son de 8, 6 y 4 semanas. Fuente: `cursos`.
-- **Sin información (`consulta_011`):** la base no publica información sobre cursos presenciales en verano ni fechas de inicio para enero de 2027. Eso **no confirma que no vaya a haber cursos**, así que no se puede responder "no". Fuentes: `cursos` y `calendario`.
-- **Reservada a una persona:** por ejemplo, un convenio empresarial. Se deriva aunque la base mencione el tema. Fuente: `institucion`.
-- **Fuera de alcance:** se usa `fuera_de_alcance` y `needs_review`. `sources` puede quedar vacía si el tema no tiene relación con la base. Si la base excluye el tema, como los servicios bancarios, se deriva igual y se cita `institucion`.
-
-### 3. La consulta tiene varias preguntas
-
-Se evalúa cada parte. Si una requiere revisión, se deriva el conjunto y `answer` queda en `null`: no se responde una parte sola.
-
-| Consulta | Parte con respaldo | Parte que requiere revisión | Resultado |
-|---|---|---|---|
-| `consulta_009` | Con 17 años cumple la edad mínima de 16. Eso no garantiza un lugar, y debe inscribirse en el período anunciado. | Cursos presenciales en enero de 2027 | `needs_review` |
-| `consulta_010` | La inscripción se hace con el formulario electrónico, en el período anunciado. | No hay información publicada sobre cuotas, y la consulta no dice para qué curso es. | `needs_review` |
-| `consulta_007` y `consulta_008` | Todas las partes | Ninguna | `resolved` |
-
-Ejemplo propuesto para `consulta_010`:
+Python envía el identificador y el contenido de la consulta:
 
 ```json
 {
-  "id": "consulta_010",
-  "category": "inscripciones",
-  "status": "needs_review",
-  "answer": null,
-  "reason": "La forma de inscripción está documentada, pero no hay información publicada sobre pagos en cuotas. Se deriva la consulta completa.",
-  "sources": ["inscripciones"]
+  "id": "consulta_004",
+  "question": "¿Programación Inicial tiene costo?"
 }
 ```
 
-### 4. Ocurre un fallo técnico
+La respuesta de n8n contiene seis campos obligatorios:
 
-Son fallos técnicos, por ejemplo: n8n apagado, timeout, respuesta HTTP de error, cuota de Gemini agotada, JSON inválido, respuesta que no cumple el contrato, o archivo `.txt` ilegible o vacío.
+| Campo | Descripción |
+|---|---|
+| `id` | Identificador original de la consulta. |
+| `category` | Categoría correspondiente al tema principal. |
+| `status` | Estado funcional: `resolved` o `needs_review`. |
+| `answer` | Respuesta cuando la consulta se resuelve. En caso contrario, `null`. |
+| `reason` | Motivo de derivación cuando requiere revisión. Si está resuelta, `null`. |
+| `sources` | Lista de las secciones de la documentación utilizadas, sin duplicados. |
 
-1. Python registra `error` con el id y un motivo útil, sin claves ni secretos.
-2. Guarda el estado sin perder los resultados anteriores y sigue con el próximo archivo.
-3. No reintenta en la misma ejecución. La consulta se intenta **una vez** en cada ejecución posterior hasta obtener un resultado válido.
+Las categorías admitidas son `institucion`, `cursos`, `inscripciones`, `horarios`, `calendario`, `certificaciones` y `fuera_de_alcance`.
 
-Un fallo técnico **nunca** se guarda como `needs_review`: quedaría finalizado y no se volvería a intentar.
+Las fuentes permitidas son `institucion`, `cursos`, `inscripciones`, `calendario` y `certificaciones`.
 
-**Caso especial: `state.json` está corrupto.** No se puede registrar el error en ese archivo sin sobrescribirlo. Python muestra el problema, termina con un código distinto de cero y no envía consultas ni modifica el archivo. Si el archivo no existe, es la primera ejecución y se empieza con un diccionario vacío.
+La categoría identifica el tema principal de la consulta, mientras que las fuentes indican de dónde se obtuvo la información. Por ejemplo, una consulta sobre horarios puede tener la categoría `horarios` y utilizar la fuente `calendario`.
 
-## Análisis previo de las consultas
+Una respuesta resuelta debe incluir al menos una fuente que respalde su contenido. En una derivación se deben indicar las fuentes que justifican la decisión, cuando corresponda. Si la consulta es ajena a la institución, la lista puede estar vacía.
 
-Resultados esperados **antes de ejecutar el sistema**, obtenidos al comparar cada consulta con la base. El equipo debe revisarlos y pasarlos a `docs/pruebas.md` antes de la primera ejecución. En las consultas con varios temas puede haber otra categoría principal razonable.
+Ejemplo de respuesta esperada:
 
-| Consulta | Categoría propuesta | Estado | Fuentes esperadas | Fundamento |
-|---|---|---|---|---|
-| 001 | `cursos` | `resolved` | `cursos` | No requiere conocimientos previos de programación. |
-| 002 | `horarios` | `resolved` | `calendario` | Martes y jueves de 19:00 a 21:00, hora de Uruguay, desde el 9 de marzo. |
-| 003 | `inscripciones` | `resolved` | `inscripciones` | Correo y datos solicitados en el formulario; requisito: al menos 16 años. Sin inventar campos. |
-| 004 | `cursos` | `resolved` | `cursos` | Es gratuito. |
-| 005 | `certificaciones` | `resolved` | `certificaciones` | Completar al menos el 80 % de las actividades obligatorias **y** entregar el proyecto final. |
-| 006 | `institucion` | `resolved` | `institucion` | Solo por correo, a consultas@centrohorizonte.example. |
-| 007 | `cursos` | `resolved` | `cursos`, `inscripciones`, `calendario` | No se piden conocimientos previos de programación ni experiencia laboral. El horario está publicado. |
-| 008 | `cursos` | `resolved` | `cursos`, `certificaciones` | Es gratuito. La constancia digital tiene condiciones y no equivale a un título universitario. |
-| 009 | `cursos` | `needs_review` | `inscripciones`, `cursos`, `calendario` | No se puede confirmar ni descartar la oferta presencial. |
-| 010 | `inscripciones` | `needs_review` | `inscripciones` | No hay información publicada sobre cuotas. |
-| 011 | `cursos` | `needs_review` | `cursos`, `calendario` | Falta de información no significa que no vaya a haber cursos. |
-| 012 | `cursos` | `needs_review` | `cursos` | No indica el curso. |
+```json
+{
+  "id": "consulta_004",
+  "category": "cursos",
+  "status": "resolved",
+  "answer": "El curso Programación Inicial es gratuito.",
+  "reason": null,
+  "sources": ["cursos"]
+}
+```
 
-**Puntos a revisar:**
+### 2.6. Validación de los resultados
 
-- **`consulta_007`:** "experiencia" puede referirse a programación o a trabajo. La base descarta ambas, así que se puede resolver si la respuesta aclara las dos.
-- **`consulta_010`:** Programación Inicial es gratuito, pero la consulta no menciona ese curso. No se puede suponer que se refiere a él.
-- **Casos sin cubrir:** ninguna de las doce trata un tema reservado a una persona, uno fuera de alcance o una negación explícita sobre un título universitario o una certificación internacional. Son buenas opciones para las tres pruebas adicionales.
+La validación se realiza en dos etapas. En n8n, el `Structured Output Parser` establece la estructura que deben tener los datos generados por Gemini. Posteriormente, Python verifica el objeto completo mediante la función `validate_response()`.
 
-## Decisiones
+Se comprueba la presencia de los campos obligatorios, sus tipos de datos, la coincidencia del identificador, los valores permitidos y la coherencia entre el estado, la respuesta y el motivo de derivación. También se verifica que las fuentes sean válidas y no estén repetidas. Una consulta clasificada como `fuera_de_alcance` no puede aceptarse como `resolved`.
 
-| # | Tema | Propuesta y motivo | Alternativa considerada |
-|---|---|---|---|
-| D1 | Estado | Usar un diccionario indexado por id. Permite encontrar una consulta directamente y evita duplicados. | Una lista: habría que recorrerla y podría repetir ids. |
-| D2 | Persistencia | Guardar después de cada consulta. Si el programa se interrumpe, se conserva lo ya guardado. | Guardar al final: una interrupción perdería todos los resultados de la ejecución. |
-| D3 | Escritura | Escribir un archivo temporal en `data/` y reemplazar `state.json` con `os.replace`. Reduce el riesgo de dejar el JSON a medio escribir. | Escribir directamente en `state.json`: una interrupción podría corromperlo. |
-| D4 | Clasificación | Pedir clasificación y respuesta en una sola llamada a Gemini. Es más simple y consume menos cuota. | Una llamada para clasificar y otra para responder: más consumo y más puntos de fallo. |
-| D5 | Fundamentación | Enviar la base completa en el prompt. Es breve (unos 3 KB) y así no se omiten secciones en consultas con varios temas. | RAG: agrega complejidad, podría omitir una sección necesaria y no suma puntos. |
-| D6 | Identificador | n8n copia el id recibido y Python comprueba que coincida. Así no depende del modelo. | Pedirle el id a Gemini: podría modificarlo. |
-| D7 | Contrato | Pedirle a Gemini una salida estructurada y validarla en Python: seis campos, valores permitidos, nulos según el estado, y fuentes válidas sin duplicados. Como regla propia, `fuera_de_alcance` con `resolved` se rechaza por contradecir la política. | Confiar en el modelo: podría guardarse un resultado inválido como finalizado. |
-| D8 | Errores | Hacer un intento por consulta en cada ejecución, sin reintentos automáticos en n8n ni en Python. Evita ciclos y es fácil de comprobar. | Reintentos limitados en n8n: podrían superar fallos breves, pero usan más cuota y deben entrar en su límite de 60 s. Se pueden evaluar como mejora. |
-| D9 | Consulta como dato | Separar en el prompt la pregunta de las instrucciones, e indicar que no se sigan órdenes incluidas en ella. Reduce el riesgo de que alteren la política, pero no lo elimina. | Unir todo sin separación: sería más fácil confundir la consulta con instrucciones. |
+Cuando el resultado no cumple estas condiciones, se registra un error técnico en lugar de guardar la consulta como finalizada.
 
-**Tiempos de espera:** n8n limita cada ejecución a 60 s y `call_n8n` espera 90 s. Conviene mantener ese orden para que Python no deje de esperar mientras n8n sigue trabajando.
+Esta validación comprueba el formato y la coherencia de los datos, pero no permite determinar por sí sola si una respuesta es correcta o si sus fuentes respaldan todas las afirmaciones. Tampoco exige una fuente en todas las derivaciones relacionadas con la base. Estos aspectos se deben comprobar mediante las pruebas de contenido.
 
-**Configuración:** `call_n8n` no convierte en `WebhookError` todos los problemas de una URL mal escrita; por ejemplo, si falta `http://`. Python debe validar la configuración al inicio y detenerse antes de procesar consultas.
+### 2.7. Estados y almacenamiento
 
-**Seguridad:** la clave de Gemini se guarda solo como credencial de n8n. No debe aparecer en el código, el prompt, los registros ni las capturas. También hay que revisar `workflow.json` antes de subirlo.
+Los resultados se guardan en un diccionario cuya clave es el identificador de cada consulta. El diccionario se almacena en el archivo `data/state.json`, permitiendo recuperar los registros al volver a ejecutar el programa.
 
-**Evidencias:** `.gitignore` excluye `data/*.json`, por lo que `state.json` no se sube al repositorio. Los resultados relevantes deben registrarse en `docs/pruebas.md`.
+| Estado | Significado | Comportamiento posterior |
+|---|---|---|
+| `resolved` | La consulta se resolvió automáticamente. | No se procesa nuevamente. |
+| `needs_review` | La consulta fue derivada a revisión humana. | No se procesa nuevamente. |
+| `error` | Ocurrió un fallo técnico durante el procesamiento. | Se reintenta en una ejecución posterior. |
 
-## Organización del trabajo
+Los dos primeros estados corresponden a resultados válidos de n8n. El estado `error` es generado por Python cuando no se obtiene una respuesta válida.
 
-Las responsabilidades, la revisión entre pares y los acuerdos están en la [bitácora](bitacora.md#integrantes-y-acuerdos). Cada área tiene una persona responsable y otra que la revisa, pero todo el equipo debe poder explicar la solución completa.
+Si el archivo de estado no existe, el procesamiento comienza con un diccionario vacío. Si existe, se comprueba que pueda recuperarse correctamente antes de continuar. Un archivo corrupto debe generar un error visible y conservarse sin sobrescribir.
+
+El estado se actualiza después de cada consulta. Para guardar los cambios se utiliza un archivo temporal que reemplaza al original una vez completada la escritura. Esto reduce el riesgo de perder los resultados anteriores si se produce una interrupción.
+
+### 2.8. Tratamiento de errores
+
+El sistema distingue los problemas técnicos de las consultas que requieren revisión humana. Una derivación indica que el análisis se realizó correctamente, aunque la pregunta no pueda resolverse automáticamente. Un error indica que el procesamiento no pudo completarse o que el resultado no cumple el contrato.
+
+| Situación | Tratamiento |
+|---|---|
+| Archivo TXT vacío o ilegible. | Registrar `error` sin enviar la consulta a n8n. |
+| Fallo de conexión, tiempo de espera agotado o error HTTP. | Registrar `error` y conservar el motivo. |
+| Respuesta JSON inválida o incumplimiento del contrato. | Rechazar el resultado y registrar `error`. |
+| Configuración inválida o estado corrupto al iniciar. | Informar el problema y detener la ejecución. |
+| Fallo previsto en la recepción o el envío de correos. | Informar el problema sin alterar los resultados de las consultas ya procesadas. |
+
+Los errores asociados a una consulta conservan su identificador, el motivo del fallo y la cantidad de intentos fallidos consecutivos. El programa no realiza reintentos ilimitados durante una misma ejecución. Las consultas en `error` quedan disponibles para la siguiente.
+
+### 2.9. Integración del correo electrónico
+
+La recepción de consultas se realiza mediante IMAP. Los mensajes se convierten en archivos TXT y se incorporan al directorio `inbox/`, junto con un archivo JSON que contiene los datos necesarios para enviar una respuesta al remitente.
+
+Cada mensaje se identifica mediante su UID y se guarda con el nombre `mail_<uid>.txt`. Los correos se almacenan antes de marcarlos como leídos. También se identifican y omiten determinados mensajes automáticos para reducir el riesgo de generar ciclos de respuestas.
+
+```mermaid
+flowchart TD
+    A[Correo recibido] --> B[Recepción mediante IMAP]
+    B --> C[Guardar consulta y metadatos]
+    C --> D[Procesamiento habitual]
+    D --> E{Estado de la consulta}
+    E -- resolved --> F[Preparar respuesta]
+    E -- needs_review --> G[Preparar aviso de revisión]
+    E -- error --> H[No enviar correo]
+    F --> I[Envío mediante SMTP]
+    G --> I
+    I --> J{Envío correcto}
+    J -- Sí --> K[Registrar envío]
+    J -- No --> L[Conservar envío pendiente]
+```
+
+Cuando la consulta está resuelta, se envía la respuesta generada por Gemini. Cuando requiere revisión humana, se informa al remitente que su consulta será atendida por una persona. Las consultas en estado `error` no generan una respuesta automática.
+
+Los envíos se registran en un archivo independiente, `respuestas_enviadas.json`. Esto permite evitar envíos repetidos en condiciones normales y recuperar los envíos fallidos sin volver a procesar la consulta con Gemini.
+
+La funcionalidad de correo es opcional y puede deshabilitarse sin afectar el procesamiento de archivos TXT. Las credenciales se mantienen fuera del código fuente.
+
+## 3. Decisiones de diseño
+
+Las siguientes decisiones explican la organización de la solución y las razones técnicas por las que resulta adecuada para el alcance del proyecto. Las alternativas mencionadas sirven como comparación, no como registro de discusiones del equipo.
+
+### 3.1. Separación de responsabilidades
+
+Se mantiene en Python la gestión de las consultas, los estados y la validación, mientras que n8n se encarga de organizar la comunicación con Gemini. De esta forma, las reglas de procesamiento no dependen directamente del modelo de inteligencia artificial.
+
+La división del código en módulos facilita el mantenimiento y permite probar funcionalidades como la selección de pendientes o la validación sin tener que ejecutar el workflow completo. Concentrar todas estas tareas en un único archivo dificultaría su revisión y modificación.
+
+### 3.2. Utilización de la base de conocimiento completa
+
+Se proporciona a Gemini el contenido completo de la documentación institucional. La base es lo suficientemente pequeña como para utilizarla directamente y una misma consulta puede necesitar información de varias secciones.
+
+Seleccionar previamente una sola sección podría dejar fuera datos relevantes. Para una base de conocimiento de mayor tamaño podría considerarse un mecanismo de búsqueda de fragmentos, pero en este proyecto agregaría complejidad innecesaria.
+
+### 3.3. Clasificación y resolución en una misma etapa
+
+Gemini determina la categoría, el estado, la respuesta o el motivo de derivación y las fuentes utilizadas dentro de una misma cadena de procesamiento.
+
+Separar estas tareas en distintas llamadas al modelo aumentaría el tiempo de respuesta y el consumo de recursos. Realizarlas conjuntamente permite analizar la consulta en su totalidad, especialmente cuando contiene varias preguntas.
+
+### 3.4. Conservación del identificador y validación independiente
+
+El identificador se obtiene del nombre del archivo y se conserva durante todo el proceso. n8n lo recupera de la solicitud original en lugar de pedirle a Gemini que lo genere. Esto evita que el modelo modifique un dato que no necesita interpretar.
+
+La respuesta se valida nuevamente en Python antes de almacenarla. No es suficiente recibir un JSON que pueda leerse: también debe cumplir las reglas definidas en el contrato.
+
+### 3.5. Persistencia mediante un diccionario JSON
+
+La especificación establece que los resultados se almacenen en un diccionario indexado por identificador. Esta estructura facilita la búsqueda y actualización de una consulta sin recorrer una lista completa de resultados.
+
+Se utiliza JSON como mecanismo de persistencia porque permite conservar y consultar los registros sin incorporar una base de datos. Para el volumen de consultas del prototipo, esta solución resulta suficiente. No está pensada para varias ejecuciones simultáneas que modifiquen el mismo archivo.
+
+
+### 3.6. Integración del correo con el procesamiento existente
+
+Los correos se convierten en archivos de texto para reutilizar las funcionalidades ya desarrolladas. Crear un procesamiento independiente para los mensajes implicaría duplicar las reglas de selección, comunicación con n8n, validación y almacenamiento.
+
+El registro de envíos se mantiene separado del estado de las consultas porque resolver una pregunta y entregar su respuesta son operaciones distintas. Si falla el envío SMTP, no es necesario consultar nuevamente a Gemini. El registro evita duplicados en condiciones normales, pero una interrupción entre el envío y su registro podría generar un nuevo envío.
+
+### 3.7. Configuración y entorno de ejecución
+
+La configuración se mantiene fuera del código para permitir que el sistema se adapte a diferentes entornos sin modificar su implementación. Docker Compose permite ejecutar la misma versión de n8n y montar la documentación institucional en modo de solo lectura.
+
+Las credenciales se administran mediante las opciones de n8n y las variables de entorno, según el servicio utilizado, evitando incluirlas en el repositorio.
+
+## 4. Organización del trabajo
+
+El desarrollo del proyecto se organiza por funcionalidades, utilizando Git y GitHub para gestionar los cambios y mantener un historial del trabajo realizado.
+
+Las funcionalidades se desarrollan en ramas independientes y se integran en `develop` antes de su incorporación a la rama principal `main`.
+
+La distribución de tareas, las contribuciones individuales y la evolución del proyecto se documentan en [bitacora.md](bitacora.md).
+
+
+### Uso de inteligencia artificial durante el desarrollo
+
+Se utilizaron herramientas de inteligencia artificial generativa, como ChatGPT, para comprender la consigna, resolver dudas técnicas, revisar el código y elaborar la documentación. El equipo mantiene la responsabilidad sobre las decisiones adoptadas, el código implementado y los resultados obtenidos.
