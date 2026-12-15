@@ -21,6 +21,15 @@ Indiquen versión del modelo y n8n, fecha, comando, copia de datos y cómo repet
 | 011 | ¿Habrá cursos presenciales durante enero de 2027? | `needs_review`: no hay información publicada sobre presencialidad para el verano ni fechas anunciadas para enero. | `needs_review`: indica que no hay fechas anunciadas para enero. | `cursos`, `calendario` | Estado correcto; el motivo debería mencionar también la modalidad presencial. |
 | 012 | ¿Cuánto dura el curso? | `needs_review`: falta identificar el curso. | `needs_review`: explica la ambigüedad. | `cursos` | Coincide. |
 
+## Resultados
+
+| Resultado | Cantidad |
+|---|---:|
+| `resolved` | 8 |
+| `needs_review` | 4 |
+| `error` comunicado | 0 |
+| Total | 12 |
+
 ## Comparación de una mejora
 
 Describan el cambio, por qué lo propusieron y los resultados antes/después con el conjunto público completo. Conserven regresiones y casos fallidos.
